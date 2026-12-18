@@ -12,8 +12,8 @@
   "stack": "container",
   "env": {
     "VNC_PASS": {
-      "description": "Required VNC password (4+ chars, no spaces; standard VNC auth uses only the first 8 characters). Use a strong, unique password.",
-      "required": true
+      "description": "Optional. Leave blank to auto-enter Chrome with no VNC password (WARNING: anyone with the Heroku URL can access Chrome and its clipboard). Set 4+ chars (no spaces; first 8 chars used) to enable password login.",
+      "required": false
     },
     "VNC_RESOLUTION": {
       "description": "Screen resolution WxH. Default 1024x576 saves RAM on 512 MB dynos (use 800x600 for lowest RAM, or 1280x720 on Standard-2X).",

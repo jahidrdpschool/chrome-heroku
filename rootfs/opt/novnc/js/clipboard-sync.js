@@ -10,6 +10,7 @@
   const XK_V_UPPER = 0x0056;
 
   let authHeader = null; // Kept in memory only, cleared on password prompt / 401
+  let authRequired = false;
   let lastSynced = null;
   let lastPullAt = 0;
   let pushInFlight = null;
@@ -32,12 +33,13 @@
   }
 
   function isConnected() {
-    return Boolean(
-      authHeader &&
-        window.UI &&
+    const rfbReady = Boolean(
+      window.UI &&
         UI.rfb &&
         (UI.rfb_state === "normal" || UI.rfb._rfb_state === "normal")
     );
+    if (!rfbReady) return false;
+    return authRequired ? Boolean(authHeader) : true;
   }
 
   function isModalOpen() {
@@ -57,11 +59,14 @@
   }
 
   async function apiFetch(method, bodyObj) {
-    if (!authHeader) return { ok: false, status: 0, data: null };
+    if (authRequired && !authHeader) return { ok: false, status: 0, data: null };
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), REQUEST_TIMEOUT_MS);
     try {
-      const headers = { "X-Clipboard-Auth": authHeader };
+      const headers = { "X-Clipboard-Sync": "1" };
+      if (authHeader) {
+        headers["X-Clipboard-Auth"] = authHeader;
+      }
       const opts = { method, headers, cache: "no-store", signal: ctrl.signal };
       if (bodyObj !== undefined) {
         headers["Content-Type"] = "application/json; charset=utf-8";
@@ -76,6 +81,7 @@
       }
       if (res.status === 401) {
         authHeader = null;
+        authRequired = true;
       }
       return { ok: res.ok, status: res.status, data };
     } catch (_) {
@@ -285,6 +291,7 @@
     if (UI.rfbPasswordRequiredCallbacks) {
       UI.rfbPasswordRequiredCallbacks.add(function () {
         authHeader = null;
+        authRequired = true;
         lastSynced = null;
       });
     }

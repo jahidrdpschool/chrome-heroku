@@ -164,41 +164,44 @@ main() {
 
   trap cleanup EXIT INT TERM
 
-  # Fail closed if VNC_PASS is missing, too short, or contains whitespace
-  if [[ -z "${VNC_PASS:-}" ]]; then
-    echo "[entrypoint] FATAL: VNC_PASS is required. Set it in Heroku Config Vars." >&2
-    exit 1
-  fi
-  if (( ${#VNC_PASS} < 4 )); then
-    echo "[entrypoint] FATAL: VNC_PASS must be at least 4 characters long." >&2
-    exit 1
-  fi
-  if [[ "$VNC_PASS" =~ [[:space:]] ]]; then
-    echo "[entrypoint] FATAL: VNC_PASS cannot contain spaces." >&2
-    exit 1
-  fi
-  if (( ${#VNC_PASS} > 8 )); then
-    echo "[entrypoint] Note: standard VNC auth checks only the first 8 characters of VNC_PASS."
-  fi
-
-  local xvnc_bin vncpasswd_bin
+  local xvnc_bin vncpasswd_bin auth_enabled=0
   xvnc_bin="$(command -v Xtigervnc || command -v Xvnc || true)"
-  vncpasswd_bin="$(command -v vncpasswd || command -v tigervncpasswd || true)"
-  if [[ -z "$xvnc_bin" || -z "$vncpasswd_bin" ]]; then
-    echo "[entrypoint] FATAL: TigerVNC binaries (Xtigervnc / vncpasswd) not found." >&2
+  if [[ -z "$xvnc_bin" ]]; then
+    echo "[entrypoint] FATAL: TigerVNC binary (Xtigervnc / Xvnc) not found." >&2
     exit 1
   fi
 
   rm -f /tmp/.vncpass /tmp/.clipauth /tmp/.clip_rl.json
-  # Feed password via stdin so it never appears in process argv
-  ( umask 077 && printf '%s\n' "$VNC_PASS" | "$vncpasswd_bin" -f > /tmp/.vncpass ) || {
-    echo "[entrypoint] FATAL: failed to create VNC password file." >&2
-    exit 1
-  }
-  ( umask 077 && printf '%s' "$VNC_PASS" > /tmp/.clipauth ) || {
-    echo "[entrypoint] FATAL: failed to create clipboard auth file." >&2
-    exit 1
-  }
+  if [[ -n "${VNC_PASS:-}" ]]; then
+    if (( ${#VNC_PASS} < 4 )); then
+      echo "[entrypoint] FATAL: VNC_PASS must be at least 4 characters long (or leave it blank for no password)." >&2
+      exit 1
+    fi
+    if [[ "$VNC_PASS" =~ [[:space:]] ]]; then
+      echo "[entrypoint] FATAL: VNC_PASS cannot contain spaces." >&2
+      exit 1
+    fi
+    if (( ${#VNC_PASS} > 8 )); then
+      echo "[entrypoint] Note: standard VNC auth checks only the first 8 characters of VNC_PASS."
+    fi
+    vncpasswd_bin="$(command -v vncpasswd || command -v tigervncpasswd || true)"
+    if [[ -z "$vncpasswd_bin" ]]; then
+      echo "[entrypoint] FATAL: vncpasswd binary not found." >&2
+      exit 1
+    fi
+    # Feed password via stdin so it never appears in process argv
+    ( umask 077 && printf '%s\n' "$VNC_PASS" | "$vncpasswd_bin" -f > /tmp/.vncpass ) || {
+      echo "[entrypoint] FATAL: failed to create VNC password file." >&2
+      exit 1
+    }
+    ( umask 077 && printf '%s' "$VNC_PASS" > /tmp/.clipauth ) || {
+      echo "[entrypoint] FATAL: failed to create clipboard auth file." >&2
+      exit 1
+    }
+    auth_enabled=1
+  else
+    echo "[entrypoint] WARNING: VNC_PASS is blank — starting WITHOUT VNC authentication (anyone with the URL can access Chrome and its clipboard)." >&2
+  fi
   unset VNC_PASS
 
   PORT="$(clamp_int "${PORT:-8080}" 8080 1 65535 "PORT")"
@@ -260,8 +263,6 @@ main() {
     -dpi 96
     -rfbport 5900
     -localhost=1
-    -rfbauth /tmp/.vncpass
-    -SecurityTypes VncAuth
     -nolisten unix
     -listen tcp
     -ac
@@ -273,6 +274,11 @@ main() {
     -FrameRate="$VNC_FRAMERATE"
     -desktop "$VNC_TITLE"
   )
+  if (( auth_enabled == 1 )); then
+    xvnc_args+=(-SecurityTypes VncAuth -rfbauth /tmp/.vncpass)
+  else
+    xvnc_args+=(-SecurityTypes None)
+  fi
   if [[ "$VNC_SHARED" == "1" ]]; then
     xvnc_args+=(-AlwaysShared=1 -DisconnectClients=0)
   else
@@ -297,16 +303,22 @@ main() {
   # 3. Start websockify + authenticated UTF-8 clipboard proxy on Heroku's $PORT (Heroku terminates TLS)
   local port_hex
   port_hex="$(printf '%04X' "$PORT")"
-  python3 /novnc-proxy.py \
-    --listen-host 0.0.0.0 \
-    --listen-port "$PORT" \
-    --target-host 127.0.0.1 \
-    --target-port 5900 \
-    --web /tmp/novnc \
-    --heartbeat 30 \
-    --auth-file /tmp/.clipauth \
-    --display "$DISPLAY" \
-    --rate-limit-file /tmp/.clip_rl.json >/tmp/proxy.log 2>&1 &
+  local proxy_args=(
+    --listen-host 0.0.0.0
+    --listen-port "$PORT"
+    --target-host 127.0.0.1
+    --target-port 5900
+    --web /tmp/novnc
+    --heartbeat 30
+    --display "$DISPLAY"
+    --rate-limit-file /tmp/.clip_rl.json
+  )
+  if (( auth_enabled == 1 )); then
+    proxy_args+=(--auth-file /tmp/.clipauth)
+  else
+    proxy_args+=(--no-auth)
+  fi
+  python3 /novnc-proxy.py "${proxy_args[@]}" >/tmp/proxy.log 2>&1 &
   WS_PID=$!
   if ! wait_for_port "novnc-proxy" "$WS_PID" "$port_hex"; then
     tail -n 40 /tmp/proxy.log >&2 2>/dev/null || true
@@ -355,7 +367,7 @@ main() {
     CHROME_FLAGS+=("--disable-sync" "--disable-background-networking")
   fi
 
-  echo "[entrypoint] Ready: TigerVNC ${VNC_RESOLUTION}x24 (${VNC_FRAMERATE}fps) on port ${PORT} (watchdog=${MEMORY_LIMIT_MB}MB, shared=${VNC_SHARED})."
+  echo "[entrypoint] Ready: TigerVNC ${VNC_RESOLUTION}x24 (${VNC_FRAMERATE}fps) on port ${PORT} (auth=${auth_enabled}, watchdog=${MEMORY_LIMIT_MB}MB, shared=${VNC_SHARED})."
   start_browser
 
   local over_count=0 last_restart="$SECONDS" used_mb=0

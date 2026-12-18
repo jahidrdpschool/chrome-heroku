@@ -218,8 +218,12 @@ def write_x_clipboard(display: str, data: bytes) -> None:
         raise
 
 
-def make_handler(auth_digest: bytes, display: str, rate_limiter: FileRateLimiter):
-    """Create a ProxyRequestHandler subclass bound to runtime auth & display config."""
+def make_handler(auth_digest, display: str, rate_limiter: FileRateLimiter):
+    """Create a ProxyRequestHandler subclass bound to runtime auth & display config.
+
+    When auth_digest is None (--no-auth), clipboard requests do not require a password
+    but still enforce same-origin checks (X-Clipboard-Sync header + Origin/Host match).
+    """
 
     class ClipboardProxyHandler(ProxyRequestHandler):
         def _send_json(self, status: int, payload: dict) -> None:
@@ -234,7 +238,23 @@ def make_handler(auth_digest: bytes, display: str, rate_limiter: FileRateLimiter
             self.wfile.write(body)
             self.close_connection = True
 
+        def _is_same_origin(self) -> bool:
+            if self.headers.get("X-Clipboard-Sync") != "1":
+                return False
+            origin = self.headers.get("Origin", "").strip()
+            if origin:
+                host = self.headers.get("Host", "").strip().lower()
+                origin_host = urlsplit(origin).netloc.lower()
+                if not host or origin_host != host:
+                    return False
+            return True
+
         def _is_authorized(self) -> bool:
+            if auth_digest is None:
+                if not self._is_same_origin():
+                    self._send_json(403, {"error": "Cross-origin clipboard request denied"})
+                    return False
+                return True
             peer = self.client_address[0] if self.client_address else ""
             ip = extract_client_ip(self.headers.get("X-Forwarded-For", ""), peer)
             if rate_limiter.is_locked(ip):
@@ -322,15 +342,19 @@ def main() -> int:
     parser.add_argument("--web", default="/tmp/novnc")
     parser.add_argument("--heartbeat", type=int, default=30)
     parser.add_argument("--auth-file", default="/tmp/.clipauth")
+    parser.add_argument("--no-auth", action="store_true", help="Disable clipboard auth when VNC has no password")
     parser.add_argument("--display", default=os.environ.get("DISPLAY", ":0"))
     parser.add_argument("--rate-limit-file", default="/tmp/.clip_rl.json")
     args = parser.parse_args()
 
-    try:
-        auth_digest = load_auth_digest(args.auth_file)
-    except Exception as exc:
-        sys.stderr.write(f"[proxy] FATAL: failed to load clipboard auth: {exc}\n")
-        return 1
+    if args.no_auth:
+        auth_digest = None
+    else:
+        try:
+            auth_digest = load_auth_digest(args.auth_file)
+        except Exception as exc:
+            sys.stderr.write(f"[proxy] FATAL: failed to load clipboard auth: {exc}\n")
+            return 1
 
     limiter = FileRateLimiter(args.rate_limit_file)
     handler_cls = make_handler(auth_digest, args.display, limiter)

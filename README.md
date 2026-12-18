@@ -2,9 +2,8 @@
 
 [![Deploy to Heroku](https://www.herokucdn.com/deploy/button.svg)](https://dashboard.heroku.com/new?template=https://github.com/jahidrdpschool/chrome-heroku/tree/main)
 
-*(If you fork or upload to a different repository, replace `jahidrdpschool/chrome-heroku` in the button link with your repository.)*
 
-> **Security note:** Google Chrome runs with `--no-sandbox` inside the container (required in unprivileged Heroku containers). Always set a strong `VNC_PASS` and avoid untrusted sites or sensitive accounts you cannot revoke.
+> **Security warning:** Google Chrome runs with `--no-sandbox` inside the container (required in unprivileged Heroku containers). If you leave `VNC_PASS` blank, **there is no password** — anyone who has your Heroku URL can open Chrome, view your session, and read/write the clipboard. Avoid logging into sensitive accounts in passwordless mode, and turn the dyno OFF in **Resources** when not using it (or set `VNC_PASS` in Config Vars at any time to re-enable password protection).
 >
 > **Storage & architecture note:** Heroku's filesystem is ephemeral — tabs, bookmarks, sign-ins, and downloads are cleared whenever the dyno restarts or sleeps. Official `google-chrome-stable` is `amd64`/`x86_64` only (works on Heroku; not on ARM64 VMs).
 >
@@ -18,13 +17,13 @@
 - **Google Chrome low-RAM tuning** — caps renderer processes (`CHROME_RENDERER_LIMIT=1`) and V8 JS heap (`CHROME_JS_MAX_MB=192`), disables GPU/compositing, audio, translation, and page preloading, caps disk/media cache to `10 MB` each, and enables **Memory Saver** via `/etc/opt/chrome/policies/recommended/low-ram.json`. Extensions (`CHROME_DISABLE_EXTENSIONS=1`) and Chrome Sync (`CHROME_ENABLE_SYNC=0`) are OFF by default to save RAM, while **Google Sign-in stays available** (uses no extra RAM while signed out).
 - **Soft RAM watchdog (`MEMORY_LIMIT_MB=850`)** — monitors total dyno RSS+swap (excluding clean page cache, matching Heroku `R14`/`R15`). If usage stays at or above the limit for 2 consecutive checks (3s apart), it restarts **only Google Chrome** (keeping `Xtigervnc`, `noVNC`, and the dyno online) before Heroku's `~1024 MB` `R15` kill, and clears stale `Singleton*` locks before relaunching.
 - **Seamless UTF-8 / Bangla auto copy-paste** — `/novnc-proxy.py` extends `websockify` (zero extra process) with an authenticated `/api/clipboard` bridge backed by `xclip -selection clipboard -t UTF8_STRING` (English, Bangla, emoji, max `256 KB`). `Xtigervnc` legacy clipboard flags (`-AcceptCutText=0 -SendCutText=0 -SendPrimary=0 -SetPrimary=0`) are disabled so mouse highlighting never wipes copied text and Bangla is never overwritten. `fonts-lohit-beng-bengali` is included so Bangla renders cleanly. `clipboard-sync.js` syncs `Ctrl+C` / `Ctrl+X` / `Ctrl+V` (including `KeyC`/`KeyV` on Bangla keyboard layouts), right-click → Paste, tab focus (once permission is granted), and provides the top **Clipboard** modal (**Send to Chrome** / **Copy to PC**) as a fallback for Firefox/mobile.
-- **Security & Heroku compatibility** — no hardcoded passwords (`VNC_PASS` is required and fails closed if missing/short/has spaces), passed to `vncpasswd -f` over stdin (never in `argv`), `/tmp/.clipauth` (`0600`) is unlinked immediately after hashing in memory, `/api/clipboard` uses constant-time SHA-256 comparison + per-IP rate limiting (10 failures / 60s), `file_only=True` disables directory listings, `--heartbeat 30` keeps active noVNC WebSockets from hitting Heroku's 55s idle timeout, and all runtime files live under `/tmp` (compatible with Heroku's random non-root UID).
+- **Optional password / auto-enter** — leave `VNC_PASS` blank for instant auto-login (`Xtigervnc -SecurityTypes None`, same-origin header + `Origin`/`Host` guard on `/api/clipboard`). Set `VNC_PASS` (4+ chars, no spaces) anytime in Heroku Config Vars to enable `VncAuth` + SHA-256 `/api/clipboard` auth + per-IP rate limiting (10 failures / 60s), with zero hardcoded defaults, stdin `vncpasswd -f`, immediately unlinked `/tmp/.clipauth` (`0600`), `file_only=True`, `--heartbeat 30`, and all runtime files under `/tmp` (compatible with Heroku's random non-root UID).
 
 ## Config Vars
 
 | Variable | Default | Notes |
 | --- | --- | --- |
-| `VNC_PASS` | *(required)* | VNC password (4+ chars, no spaces). Standard VNC auth uses only the **first 8 characters**. |
+| `VNC_PASS` | *(blank — no password)* | Optional. Leave blank to auto-enter Chrome without a password. Set 4+ chars (no spaces; first 8 chars used) to require login. |
 | `VNC_RESOLUTION` | `1024x576` | `WxH` between `640x480` and `1920x1080`. Use `800x600` for lowest RAM. |
 | `MEMORY_LIMIT_MB` | `850` | Auto-restart Chrome when dyno RSS+swap reaches this MB. Set `1700` on **Standard-2X**, or `0` to disable. |
 | `VNC_TITLE` | `Chrome` | Title shown in the noVNC header and browser tab. |
@@ -48,8 +47,8 @@
 1. Upload the contents of this repository to GitHub (keep `Dockerfile`, `heroku.yml`, `app.json`, and `rootfs/` at the repo root).
 2. Connect your GitHub account in Heroku Account Settings if the repo is private.
 3. Click the **Deploy to Heroku** button above (or open `https://dashboard.heroku.com/new?template=https://github.com/jahidrdpschool/chrome-heroku/tree/main`).
-4. Enter a strong `VNC_PASS` and click **Deploy app**.
-5. Click **Open app**, sign in with `VNC_PASS`, then press `Ctrl+V` or right-click once and click **Allow** when Chrome/Edge requests clipboard permission.
+4. Leave `VNC_PASS` blank to auto-enter without a password (or set a password if you want login protection) and click **Deploy app**.
+5. Click **Open app** (Chrome opens directly). Press `Ctrl+V` or right-click once and click **Allow** when Chrome/Edge requests clipboard permission.
 
 ## License
 
