@@ -1,0 +1,34 @@
+{
+  "name": "Google-Chrome-noVNC",
+  "description": "Low-RAM Google Chrome (Debian Bookworm) via TigerVNC (Xtigervnc) + noVNC with UTF-8 Bangla auto copy-paste, tuned for Heroku Container Stack.",
+  "keywords": [
+    "chrome",
+    "google-chrome",
+    "tigervnc",
+    "novnc",
+    "browser",
+    "heroku"
+  ],
+  "stack": "container",
+  "env": {
+    "VNC_PASS": {
+      "description": "Required VNC password (4+ chars, no spaces; standard VNC auth uses only the first 8 characters). Use a strong, unique password.",
+      "required": true
+    },
+    "VNC_RESOLUTION": {
+      "description": "Screen resolution WxH. Default 1024x576 saves RAM on 512 MB dynos (use 800x600 for lowest RAM, or 1280x720 on Standard-2X).",
+      "value": "1024x576",
+      "required": false
+    },
+    "MEMORY_LIMIT_MB": {
+      "description": "Auto-restart Google Chrome (keeping noVNC and the dyno online) if total dyno RSS+swap reaches this MB (before Heroku's ~1024 MB R15 kill on a 512 MB dyno). Set 1700 on Standard-2X, or 0 to disable.",
+      "value": "850",
+      "required": false
+    },
+    "VNC_TITLE": {
+      "description": "Title shown in the noVNC header and browser tab.",
+      "value": "Chrome",
+      "required": false
+    }
+  }
+}
