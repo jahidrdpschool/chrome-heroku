@@ -2,7 +2,6 @@
 
 [![Deploy to Heroku](https://www.herokucdn.com/deploy/button.svg)](https://dashboard.heroku.com/new?template=https://github.com/jahidrdpschool/chrome-heroku/tree/main)
 
-*(Replace `YOUR_USERNAME/YOUR_REPO` in the button link with your GitHub repository after uploading, or open the URL directly in your browser.)*
 
 > **Security note:** Google Chrome runs with `--no-sandbox` inside the container (required in unprivileged Heroku containers). Always set a strong `VNC_PASS` and avoid untrusted sites or sensitive accounts you cannot revoke.
 >
