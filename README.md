@@ -2,6 +2,7 @@
 
 [![Deploy to Heroku](https://www.herokucdn.com/deploy/button.svg)](https://dashboard.heroku.com/new?template=https://github.com/jahidrdpschool/chrome-heroku/tree/main)
 
+*(If you fork or upload to a different repository, replace `jahidrdpschool/chrome-heroku` in the button link with your repository.)*
 
 > **Security note:** Google Chrome runs with `--no-sandbox` inside the container (required in unprivileged Heroku containers). Always set a strong `VNC_PASS` and avoid untrusted sites or sensitive accounts you cannot revoke.
 >
@@ -11,7 +12,7 @@
 
 ## What is included
 
-- **Debian Bookworm + official `google-chrome-stable`** — installed from Google's GPG-signed `amd64` APT repository (verified via `apt` and `ldd` during build), with MP4/H.264/AAC codecs, Widevine DRM, and real Chrome User-Agent.
+- **Debian Bookworm + official `google-chrome-stable`** — installed from Google's GPG-signed `amd64` APT repository (verified via `apt` and `ldd` during build; `wget`/`gnupg` are retained because `google-chrome-stable` declares them as package dependencies), with MP4/H.264/AAC codecs, Widevine DRM, and real Chrome User-Agent.
 - **Single-process TigerVNC (`Xtigervnc`)** — replaces both `Xvfb` and `x11vnc` with one process (saving `~15–25 MB` RAM and lowering display latency), running at `1024x576x24` and `20 fps` (`VNC_FRAMERATE`).
 - **No `supervisord` or anti-sleep pinger** — managed by a single bash `/entrypoint.sh` (saves two idle Python processes). `openbox` is kept so Chrome dropdowns, menus, popups, and focus work reliably.
 - **Google Chrome low-RAM tuning** — caps renderer processes (`CHROME_RENDERER_LIMIT=1`) and V8 JS heap (`CHROME_JS_MAX_MB=192`), disables GPU/compositing, audio, translation, and page preloading, caps disk/media cache to `10 MB` each, and enables **Memory Saver** via `/etc/opt/chrome/policies/recommended/low-ram.json`. Extensions (`CHROME_DISABLE_EXTENSIONS=1`) and Chrome Sync (`CHROME_ENABLE_SYNC=0`) are OFF by default to save RAM, while **Google Sign-in stays available** (uses no extra RAM while signed out).
@@ -46,7 +47,7 @@
 
 1. Upload the contents of this repository to GitHub (keep `Dockerfile`, `heroku.yml`, `app.json`, and `rootfs/` at the repo root).
 2. Connect your GitHub account in Heroku Account Settings if the repo is private.
-3. Open `https://dashboard.heroku.com/new?template=https://github.com/<your-username>/<your-repo>/tree/main`.
+3. Click the **Deploy to Heroku** button above (or open `https://dashboard.heroku.com/new?template=https://github.com/jahidrdpschool/chrome-heroku/tree/main`).
 4. Enter a strong `VNC_PASS` and click **Deploy app**.
 5. Click **Open app**, sign in with `VNC_PASS`, then press `Ctrl+V` or right-click once and click **Allow** when Chrome/Edge requests clipboard permission.
 

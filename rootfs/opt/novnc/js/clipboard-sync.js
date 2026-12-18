@@ -264,7 +264,6 @@
   function init() {
     if (!window.UI || !window.$) return;
 
-    // Capture password before PasswordModule submits/hides modal
     const submitPassBtn = document.getElementById("SubmitPasswordButton");
     if (submitPassBtn) {
       submitPassBtn.addEventListener("click", capturePasswordInput, true);

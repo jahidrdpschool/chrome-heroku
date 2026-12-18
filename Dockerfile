@@ -55,7 +55,6 @@ RUN apt-get update && \
     apt-get update && \
     apt-get install -y --no-install-recommends google-chrome-stable && \
     rm -f /etc/apt/sources.list.d/google-chrome.list /usr/share/keyrings/google-chrome.gpg && \
-    apt-get purge -y --auto-remove wget gnupg && \
     ln -snf "/usr/share/zoneinfo/${TZ}" /etc/localtime && \
     echo "${TZ}" > /etc/timezone && \
     apt-get clean && \
