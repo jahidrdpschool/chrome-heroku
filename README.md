@@ -1,6 +1,6 @@
 # Google Chrome with TigerVNC + noVNC (Low-RAM Heroku Edition)
 
-[![Deploy to Heroku](https://www.herokucdn.com/deploy/button.svg)](https://dashboard.heroku.com/new?template=https://github.com/YOUR_USERNAME/YOUR_REPO/tree/main)
+[![Deploy to Heroku](https://www.herokucdn.com/deploy/button.svg)](https://dashboard.heroku.com/new?template=https://github.com/jahidrdpschool/chrome-heroku/tree/main)
 
 *(Replace `YOUR_USERNAME/YOUR_REPO` in the button link with your GitHub repository after uploading, or open the URL directly in your browser.)*
 
